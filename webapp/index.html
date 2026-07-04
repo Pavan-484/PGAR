@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GPAR — Routing Studio</title>
+<script>
+  /* Set theme before first paint to avoid a flash of the wrong palette. */
+  (function(){try{var t=localStorage.getItem("gpar-theme");
+    if(!t)t=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light";
+    document.documentElement.setAttribute("data-theme",t);}catch(e){}})();
+</script>
+<style>
+  /* ----------------------------------------------------------------------
+     Palette: a single warm, calm "spa" system — bone & stone neutrals with
+     one eucalyptus accent. Congestion uses an earthy heat scale (sage→clay)
+     so it stays inside the palette instead of shouting traffic-light colours.
+  ---------------------------------------------------------------------- */
+  /* ===== Theme: Minimalist Pampas (light, default) ===== */
+  :root{
+    color-scheme:light;
+    --bg:#F4F3EE; --surface:#FAF9F5; --surface-2:#EFEEE6;
+    --border:#E1DED3; --border-strong:#B1ADA1;        /* cloudy gray */
+    --ink:#2C2C2C; --ink-2:#6B6760; --ink-3:#9A968B;
+    --accent:#C15F3C; --accent-ink:#A34E2F; --accent-soft:#F3E4DA;   /* Crail orange */
+    --hl:#6F9466;                                       /* reroute highlight: soft sage */
+    --c-dijkstra:#8A8578; --c-bellman:#A9B49B; --c-ecmp:#BC9A8C; --c-gpar:#C15F3C;
+    --heat-gradient:linear-gradient(90deg,#CFCBBF,#D49A5A,#C15F3C,#9A3D22);
+    --overlay-bg:rgba(244,243,238,.78);
+    --shadow-sm:0 1px 2px rgba(44,44,44,.05);
+    --shadow:0 1px 2px rgba(44,44,44,.05), 0 10px 30px rgba(44,44,44,.07);
+    --r-lg:16px; --r-md:12px; --r-sm:10px;
+    --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px;
+    --font:"Inter","Helvetica Neue","Segoe UI",Arial,system-ui,sans-serif;
+  }
+  /* ===== Theme: Claude Eclipse (dark) ===== */
+  :root[data-theme="dark"]{
+    color-scheme:dark;
+    --bg:#0F0F12; --surface:#1A1815; --surface-2:#211F1B;
+    --border:#2C2A26; --border-strong:#3A3833;
+    --ink:#E6E6E6; --ink-2:#A8A49C; --ink-3:#76726B;
+    --accent:#C15F3C; --accent-ink:#D5704A; --accent-soft:#2C211B;   /* Crail orange */
+    --hl:#7AB8FF;                                       /* reroute highlight: pastel blue */
+    --c-dijkstra:#7AB8FF; --c-bellman:#BB86FC; --c-ecmp:#9AA0B0; --c-gpar:#C15F3C;
+    --heat-gradient:linear-gradient(90deg,#46464F,#B07A4A,#C15F3C,#E0552E);
+    --overlay-bg:rgba(15,15,18,.8);
+    --shadow-sm:0 1px 2px rgba(0,0,0,.3);
+    --shadow:0 1px 2px rgba(0,0,0,.3), 0 12px 30px rgba(0,0,0,.4);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:var(--font);background:var(--bg);color:var(--ink);
+    -webkit-font-smoothing:antialiased;line-height:1.5;font-size:14px}
+  /* Lucide icon defaults */
+  .ic{width:18px;height:18px;flex:0 0 auto;fill:none;stroke:currentColor;
+    stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:inline-block;
+    vertical-align:middle}
+  .ic-sm{width:15px;height:15px}
+  .sr-sprite{position:absolute;width:0;height:0;overflow:hidden}
+
+  /* ---------------- Header ---------------- */
+  header{display:flex;align-items:center;gap:var(--s4);
+    padding:var(--s4) var(--s6);background:var(--surface);
+    border-bottom:1px solid var(--border)}
+  .brand{display:flex;align-items:center;gap:var(--s3)}
+  .brand .mark{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;
+    background:var(--accent-soft);color:var(--accent)}
+  .brand .mark .ic{width:21px;height:21px}
+  .brand h1{font-size:16px;font-weight:600;letter-spacing:-.01em;margin:0}
+  .brand p{margin:1px 0 0;font-size:11.5px;color:var(--ink-3);letter-spacing:.02em}
+  .header-right{margin-left:auto;display:flex;align-items:center;gap:var(--s2)}
+  .chip{display:inline-flex;align-items:center;gap:var(--s2);font-size:12px;color:var(--ink-2);
+    background:var(--surface-2);border:1px solid var(--border);padding:6px 12px;border-radius:999px}
+  .chip .ic{color:var(--ink-3)}
+  .iconbtn{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;
+    background:var(--surface-2);border:1px solid var(--border);color:var(--ink-2);cursor:pointer;transition:.12s}
+  .iconbtn:hover{border-color:var(--border-strong);color:var(--ink)}
+
+  /* ---------------- Layout ---------------- */
+  .layout{display:grid;grid-template-columns:308px 1fr;gap:0;
+    min-height:calc(100vh - 72px)}
+  .sidebar{background:var(--surface);border-right:1px solid var(--border);
+    padding:var(--s6) var(--s5);overflow-y:auto}
+  .main{padding:var(--s5) var(--s6);overflow-y:auto;display:flex;flex-direction:column;gap:var(--s5)}
+
+  /* ---------------- Sidebar controls ---------------- */
+  .controls{display:grid;grid-template-columns:1fr;gap:var(--s5)}
+  .group{display:flex;flex-direction:column;gap:var(--s4)}
+  .group-title{display:flex;align-items:center;gap:var(--s2);font-size:11px;font-weight:600;
+    text-transform:uppercase;letter-spacing:.12em;color:var(--ink-3);margin:0}
+  .group-title .ic{color:var(--ink-3);width:15px;height:15px}
+  .field{display:flex;flex-direction:column;gap:var(--s2)}
+  .field .row{display:flex;justify-content:space-between;align-items:baseline}
+  .field .name{font-size:13px;color:var(--ink);font-weight:500}
+  .field .val{font-size:13px;color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums}
+  select{appearance:none;width:100%;background:var(--surface-2);color:var(--ink);
+    border:1px solid var(--border-strong);border-radius:var(--r-sm);padding:10px 36px 10px 12px;
+    font-family:inherit;font-size:13.5px;cursor:pointer;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23A39D92' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+    background-repeat:no-repeat;background-position:right 12px center}
+  select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:4px;
+    background:var(--border-strong);outline:none;cursor:pointer}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+    background:var(--surface);border:2px solid var(--accent);box-shadow:var(--shadow-sm);transition:transform .1s}
+  input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.12)}
+  input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;
+    background:var(--surface);border:2px solid var(--accent)}
+  /* algorithm toggles */
+  .algos{display:flex;flex-direction:column;gap:var(--s2)}
+  .algo{display:flex;align-items:center;gap:var(--s3);padding:10px 12px;border-radius:var(--r-sm);
+    border:1px solid var(--border);cursor:pointer;transition:.12s;user-select:none}
+  .algo:hover{border-color:var(--border-strong);background:var(--surface-2)}
+  .algo.on{border-color:var(--accent);background:var(--accent-soft)}
+  .algo .box{width:18px;height:18px;border-radius:6px;border:1.5px solid var(--border-strong);
+    display:grid;place-items:center;color:#fff;transition:.12s}
+  .algo.on .box{background:var(--accent);border-color:var(--accent)}
+  .algo .box .ic{width:13px;height:13px;opacity:0}
+  .algo.on .box .ic{opacity:1}
+  .algo .lbl{font-size:13.5px;font-weight:500}
+  .algo .swatch{margin-left:auto;width:9px;height:9px;border-radius:50%}
+  .runbtn{display:flex;align-items:center;justify-content:center;gap:var(--s2);width:100%;
+    padding:13px;background:var(--accent);color:#fff;font-weight:600;font-size:14px;font-family:inherit;
+    border:none;border-radius:var(--r-md);cursor:pointer;transition:.12s;box-shadow:var(--shadow-sm)}
+  .runbtn:hover{background:var(--accent-ink)} .runbtn:active{transform:translateY(1px)}
+  .note{font-size:12px;color:var(--ink-3);line-height:1.55}
+  .note b{color:var(--ink-2);font-weight:600}
+
+  /* ---------------- Playbar ---------------- */
+  .playbar{display:flex;align-items:center;gap:var(--s4);background:var(--surface);
+    border:1px solid var(--border);border-radius:var(--r-lg);padding:var(--s3) var(--s4);
+    box-shadow:var(--shadow-sm);flex-wrap:wrap}
+  .transport{display:flex;align-items:center;gap:var(--s2)}
+  .pbtn{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--r-sm);
+    background:var(--surface-2);border:1px solid var(--border);color:var(--ink-2);cursor:pointer;transition:.12s}
+  .pbtn:hover{border-color:var(--border-strong);color:var(--ink)}
+  .pbtn.primary{background:var(--accent);border-color:var(--accent);color:#fff;width:44px;height:44px}
+  .pbtn.primary:hover{background:var(--accent-ink)}
+  .time{display:inline-flex;align-items:center;gap:var(--s2);font-size:14px;font-weight:600;
+    font-variant-numeric:tabular-nums;color:var(--ink);min-width:92px}
+  .time .ic{color:var(--ink-3)}
+  .scrubwrap{flex:1;min-width:180px;display:flex;align-items:center}
+  .scrubwrap input{flex:1}
+  .speed{display:inline-flex;align-items:center;gap:var(--s2);font-size:12px;color:var(--ink-3)}
+  .speed input{width:96px}
+
+  /* ---------------- Network panels ---------------- */
+  .panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:var(--s5)}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);
+    padding:var(--s5);box-shadow:var(--shadow-sm)}
+  .panel-head{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s4)}
+  .panel-head .dot{width:9px;height:9px;border-radius:50%}
+  .panel-head h3{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
+  .panel-head .flag{margin-left:auto;display:none;align-items:center;gap:6px;font-size:11.5px;
+    font-weight:600;color:var(--hl);background:var(--surface-2);border:1px solid var(--border);
+    padding:4px 9px;border-radius:999px;letter-spacing:.02em}
+  .panel-head .flag.show{display:inline-flex}
+  .badges{display:flex;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s4)}
+  .badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2);
+    background:var(--surface-2);border:1px solid var(--border);border-radius:999px;padding:5px 11px}
+  .badge b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+  .badge .ic{color:var(--ink-3)}
+  svg.net{width:100%;height:330px;display:block}
+  .edge{stroke-linecap:round}
+  .legend{display:flex;align-items:center;gap:var(--s2);font-size:11px;color:var(--ink-3);margin-top:var(--s3)}
+  .legend .bar{height:8px;width:130px;border-radius:4px;background:var(--heat-gradient)}
+  .ticker{margin-top:var(--s4);border-top:1px solid var(--border);padding-top:var(--s3);
+    height:108px;overflow:hidden;display:flex;flex-direction:column;gap:5px;
+    font-family:ui-monospace,"SF Mono",Consolas,monospace;font-size:11.5px}
+  .ticker .ev{display:flex;align-items:center;gap:7px;color:var(--ink-3)}
+  .ticker .ev.pro{color:var(--hl)}
+  .ticker .ev .ic{width:13px;height:13px;flex:0 0 auto}
+  .ticker .ev.norm .ic{color:var(--ink-3);opacity:.6}
+
+  /* ---------------- Chart ---------------- */
+  .chart-head{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s4)}
+  .chart-head .ic{color:var(--ink-3)}
+  .chart-head h3{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
+  svg.chart{width:100%;height:240px}
+  .empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:var(--s3);
+    padding:var(--s7) var(--s5);color:var(--ink-3);text-align:center}
+  .empty .ic{width:30px;height:30px;color:var(--border-strong)}
+  .empty p{margin:0;font-size:14px}
+
+  /* ---------------- Tabs & views ---------------- */
+  .tabs{display:flex;gap:4px;margin-left:var(--s5)}
+  .tab{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:999px;
+    font-size:13.5px;font-weight:500;color:var(--ink-2);background:transparent;border:1px solid transparent;
+    cursor:pointer;transition:.12s;white-space:nowrap;font-family:inherit}
+  .tab:hover{color:var(--ink);background:var(--surface-2)}
+  .tab.active{color:var(--accent);background:var(--accent-soft)}
+  .tab .ic{width:16px;height:16px}
+  .view[hidden]{display:none}
+  .page{padding:var(--s6);max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:var(--s5)}
+  .hero h2{font-size:26px;font-weight:700;letter-spacing:-.02em;margin:0 0 var(--s3)}
+  .hero p{margin:0;color:var(--ink-2);font-size:15px;line-height:1.65;max-width:780px}
+  .hero .badge-ok{margin-top:var(--s3)}
+
+  /* metric cards */
+  .metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:var(--s4)}
+  .metric{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);
+    padding:var(--s5);box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:6px}
+  .metric.hero-card{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset, var(--shadow-sm)}
+  .metric .k{font-size:11px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.09em}
+  .metric .v{font-size:27px;font-weight:700;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums}
+  .metric .d{font-size:13px;font-weight:600;color:var(--ink-3)}
+  .metric .d.good{color:var(--accent)}
+  .metric .sub{font-size:11px;color:var(--ink-3)}
+
+  /* info cards */
+  .info{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);
+    padding:var(--s5);box-shadow:var(--shadow-sm)}
+  .info h3{margin:0 0 var(--s3);font-size:15px;display:flex;align-items:center;gap:8px}
+  .info h3 .ic{color:var(--accent)}
+  .info ul{margin:0;padding-left:18px;color:var(--ink-2);font-size:13.5px;line-height:1.75}
+  .info p{margin:0;color:var(--ink-2);font-size:13.5px;line-height:1.7}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:var(--s5)}
+  .badge-ok{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--accent);
+    background:var(--accent-soft);padding:6px 12px;border-radius:999px}
+
+  /* results bars */
+  .metric-block{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);
+    padding:var(--s5);box-shadow:var(--shadow-sm);margin-bottom:var(--s4)}
+  .metric-block .mh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:var(--s4)}
+  .metric-block .mh h4{margin:0;font-size:14.5px}
+  .metric-block .mh .dir{font-size:11.5px;color:var(--ink-3)}
+  .barrow{display:grid;grid-template-columns:128px 1fr 124px;align-items:center;gap:var(--s3);margin-bottom:11px}
+  .barrow:last-child{margin-bottom:0}
+  .barrow .nm{font-size:12.5px;color:var(--ink-2);display:flex;align-items:center;gap:7px}
+  .barrow .nm .sw{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+  .barrow .track{position:relative;height:16px;background:var(--surface-2);border-radius:8px}
+  .barrow .fill{position:absolute;left:0;top:0;bottom:0;border-radius:8px;transition:width .4s}
+  .barrow .ci{position:absolute;top:50%;height:10px;transform:translateY(-50%);
+    border-left:2px solid var(--ink-3);border-right:2px solid var(--ink-3);opacity:.55}
+  .barrow .optline{position:absolute;top:-3px;bottom:-3px;width:0;
+    border-left:2px dashed var(--ink);opacity:.65}
+  .barrow .mv{font-size:12.5px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+  .barrow .mv small{color:var(--ink-3);font-size:11px}
+
+  /* method */
+  .pipeline{display:flex;align-items:stretch;flex-wrap:wrap;gap:6px}
+  .stage{flex:1;min-width:130px;background:var(--surface-2);border:1px solid var(--border);
+    border-radius:var(--r-md);padding:var(--s4);display:flex;flex-direction:column;gap:7px;
+    align-items:center;text-align:center}
+  .stage .ic{width:22px;height:22px;color:var(--accent)}
+  .stage b{font-size:13px}
+  .stage span{font-size:11px;color:var(--ink-3);line-height:1.4}
+  .arrow{display:grid;place-items:center;color:var(--ink-3)}
+  .formula{font-family:ui-monospace,Consolas,monospace;font-size:17px;text-align:center;letter-spacing:.02em;
+    background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-md);
+    padding:var(--s5);color:var(--ink)}
+  .formula .term{color:var(--accent);font-weight:700}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip2{font-size:12px;color:var(--ink-2);background:var(--surface-2);border:1px solid var(--border);
+    padding:5px 11px;border-radius:999px}
+
+  /* ---------------- Overlay ---------------- */
+  .overlay{position:fixed;inset:0;background:var(--overlay-bg);backdrop-filter:blur(3px);
+    display:none;align-items:center;justify-content:center;flex-direction:column;gap:var(--s4);z-index:50}
+  .overlay.show{display:flex}
+  .spinner{width:34px;height:34px;border:3px solid var(--border-strong);border-top-color:var(--accent);
+    border-radius:50%;animation:spin .75s linear infinite}
+  .overlay span{font-size:13px;color:var(--ink-2)}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ---------------- Responsive ---------------- */
+  @media (max-width:1024px){
+    .layout{grid-template-columns:1fr}
+    .sidebar{border-right:none;border-bottom:1px solid var(--border);padding:var(--s5) var(--s6)}
+    .controls{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--s5) var(--s6);align-items:start}
+    .group.full,.runbtn,.note{grid-column:1/-1}
+  }
+  @media (max-width:900px){
+    header{flex-wrap:wrap}
+    .tabs{order:3;width:100%;margin-left:0;margin-top:var(--s3);overflow-x:auto}
+    .two-col{grid-template-columns:1fr}
+  }
+  @media (max-width:640px){
+    header{padding:var(--s4)}
+    .brand p{display:none}
+    #topotag{display:none}
+    .page{padding:var(--s4)}
+    .hero h2{font-size:21px}
+    .barrow{grid-template-columns:84px 1fr 96px;gap:var(--s2)}
+    .arrow{display:none}
+    .main{padding:var(--s4)}
+    .sidebar{padding:var(--s5) var(--s4)}
+    .controls{grid-template-columns:1fr}
+    .playbar{gap:var(--s3)}
+    .time{min-width:auto}
+    .speed{display:none}
+    svg.net{height:280px}
+    .panels{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<!-- Lucide icon sprite (inlined, offline) -->
+<svg class="sr-sprite" aria-hidden="true">
+  <symbol id="i-waypoints" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.5"/><path d="m10.2 6.3-3.9 3.9"/><circle cx="4.5" cy="12" r="2.5"/><path d="M7 12h10"/><circle cx="19.5" cy="12" r="2.5"/><path d="m13.8 17.7 3.9-3.9"/><circle cx="12" cy="19.5" r="2.5"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+  <symbol id="i-compare" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-skip-back" viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/></symbol>
+  <symbol id="i-skip-fwd" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></symbol>
+  <symbol id="i-dot" viewBox="0 0 24 24"><circle cx="12.1" cy="12.1" r="1"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></symbol>
+  <symbol id="i-wind" viewBox="0 0 24 24"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+</svg>
+
+<header>
+  <div class="brand">
+    <div class="mark"><svg class="ic"><use href="#i-waypoints"/></svg></div>
+    <div>
+      <h1>GPAR Routing Studio</h1>
+      <p>Gradient-based Potential-Aware Routing</p>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-view="overview"><svg class="ic"><use href="#i-gauge"/></svg> Overview</button>
+    <button class="tab" data-view="demo"><svg class="ic"><use href="#i-waypoints"/></svg> Live Demo</button>
+    <button class="tab" data-view="results"><svg class="ic"><use href="#i-trend"/></svg> Results</button>
+    <button class="tab" data-view="method"><svg class="ic"><use href="#i-compare"/></svg> Method</button>
+  </nav>
+  <div class="header-right">
+    <span class="chip" id="topotag" style="display:none"><svg class="ic ic-sm"><use href="#i-share"/></svg> grid 4×4</span>
+    <button class="iconbtn" id="themetoggle" title="Toggle light / dark theme" aria-label="Toggle theme"><svg class="ic"><use href="#i-moon"/></svg></button>
+  </div>
+</header>
+
+<div id="views">
+<!-- ===================== OVERVIEW ===================== -->
+<section class="view" data-view="overview">
+  <div class="page">
+    <div class="hero">
+      <h2>Congestion-aware routing that learns</h2>
+      <p>GPAR (Gradient-based Potential-Aware Routing) routes traffic by minimising a
+        learned <b>potential</b> on each link that blends real-time utilisation, a
+        short-term traffic forecast, structural centrality and burst risk. Online
+        gradient descent tunes the blend. Against classical shortest-path routing it
+        cuts latency and congestion while spreading load more fairly — verified over
+        20 seeded runs with 95% confidence intervals.</p>
+      <span class="badge-ok" id="sig-badge"><svg class="ic ic-sm"><use href="#i-check"/></svg> loading results…</span>
+    </div>
+
+    <div class="metric-grid" id="cards">
+      <div class="metric"><span class="k">Loading</span><span class="v">…</span>
+        <span class="sub">computing 20-seed summary</span></div>
+    </div>
+
+    <div class="two-col">
+      <div class="info">
+        <h3><svg class="ic"><use href="#i-check"/></svg> Key claims</h3>
+        <ul>
+          <li>Lower average <b>and</b> tail (p95) latency under hotspot load.</li>
+          <li>Roughly halves the congestion ratio and packet-loss rate.</li>
+          <li>Markedly fairer load distribution (Jain index).</li>
+          <li>Improvement is <b>statistically significant</b> (disjoint 95% CIs).</li>
+        </ul>
+      </div>
+      <div class="info">
+        <h3><svg class="ic"><use href="#i-route"/></svg> Honest limitations</h3>
+        <ul>
+          <li>GPAR costs <b>100–345× more CPU</b> per run than Dijkstra; the gap grows with size.</li>
+          <li>Prediction is the dominant component; <b>centrality &amp; burst detection</b>
+            add little on uniform grids.</li>
+          <li>Gradient learning tunes a surrogate loss — guided weight tuning, not deep RL.</li>
+          <li>Abstract utilisation model, not packet-level (e.g. ns-3).</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="info">
+      <h3><svg class="ic"><use href="#i-check"/></svg> Reproducibility &amp; integrity</h3>
+      <p>Every experiment is seeded (seed 42 for single runs; seeds 0–19 for the
+        statistical study) and fully reproducible. All metrics emerge from the routing
+        logic itself — there are <b>no per-algorithm adjustment factors</b>. Run
+        <code>python run_statistical_evaluation.py</code> to regenerate the numbers below.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== LIVE DEMO ===================== -->
+<section class="view" data-view="demo" hidden>
+
+<div class="layout">
+  <!-- ---------------- Sidebar ---------------- -->
+  <aside class="sidebar">
+    <div class="controls">
+      <div class="group">
+        <p class="group-title"><svg class="ic"><use href="#i-share"/></svg> Network</p>
+        <div class="field">
+          <div class="row"><span class="name">Topology</span></div>
+          <select id="topology">
+            <option value="grid">Grid</option>
+            <option value="scale_free">Scale-free (hubs)</option>
+            <option value="random">Random (Erdős–Rényi)</option>
+            <option value="abilene">Abilene (US backbone)</option>
+            <option value="geant">GÉANT (EU backbone)</option>
+          </select>
+        </div>
+        <div class="field" id="sizeField">
+          <div class="row"><span class="name" id="sizeText">Grid side (N×N)</span><span class="val" id="sizeVal">4</span></div>
+          <input type="range" id="size" min="3" max="8" value="4" step="1">
+        </div>
+      </div>
+
+      <div class="group">
+        <p class="group-title"><svg class="ic"><use href="#i-wind"/></svg> Traffic</p>
+        <div class="field">
+          <div class="row"><span class="name">Flows</span><span class="val" id="flowsVal">12</span></div>
+          <input type="range" id="num_flows" min="4" max="24" value="12" step="1">
+        </div>
+        <div class="field">
+          <div class="row"><span class="name">Rate per flow</span><span class="val" id="rateVal">60 Mbps</span></div>
+          <input type="range" id="rate" min="20" max="120" value="60" step="5">
+        </div>
+        <div class="field">
+          <div class="row"><span class="name">Duration</span><span class="val" id="durVal">60 s</span></div>
+          <input type="range" id="duration" min="20" max="100" value="60" step="5">
+        </div>
+      </div>
+
+      <div class="group">
+        <p class="group-title"><svg class="ic"><use href="#i-compare"/></svg> Algorithms</p>
+        <div class="algos" id="algos">
+          <label class="algo on" data-algo="Dijkstra"><span class="box"><svg class="ic"><use href="#i-check"/></svg></span><span class="lbl">Dijkstra</span><span class="swatch" style="background:var(--c-dijkstra)"></span></label>
+          <label class="algo" data-algo="Bellman-Ford"><span class="box"><svg class="ic"><use href="#i-check"/></svg></span><span class="lbl">Bellman-Ford</span><span class="swatch" style="background:var(--c-bellman)"></span></label>
+          <label class="algo" data-algo="ECMP"><span class="box"><svg class="ic"><use href="#i-check"/></svg></span><span class="lbl">ECMP</span><span class="swatch" style="background:var(--c-ecmp)"></span></label>
+          <label class="algo on" data-algo="GPAR"><span class="box"><svg class="ic"><use href="#i-check"/></svg></span><span class="lbl">GPAR</span><span class="swatch" style="background:var(--c-gpar)"></span></label>
+        </div>
+      </div>
+
+      <button class="runbtn" id="run"><svg class="ic"><use href="#i-play"/></svg> Run Simulation</button>
+      <p class="note">Choose a scenario, then press <b>Run</b>. Use the transport bar to play
+        or scrub through time. Links warm from sage to clay as they congest; GPAR marks a
+        <b>proactive reroute</b> when it steers a flow around predicted congestion.</p>
+    </div>
+  </aside>
+
+  <!-- ---------------- Main ---------------- -->
+  <main class="main">
+    <section class="playbar">
+      <div class="transport">
+        <button class="pbtn primary" id="play"><svg class="ic"><use href="#i-play"/></svg></button>
+        <button class="pbtn" id="stepb" title="Step back"><svg class="ic"><use href="#i-skip-back"/></svg></button>
+        <button class="pbtn" id="stepf" title="Step forward"><svg class="ic"><use href="#i-skip-fwd"/></svg></button>
+        <button class="pbtn" id="reset" title="Reset"><svg class="ic"><use href="#i-reset"/></svg></button>
+      </div>
+      <span class="time"><svg class="ic ic-sm"><use href="#i-clock"/></svg><span id="timelabel">0 s</span></span>
+      <div class="scrubwrap"><input type="range" id="scrub" min="0" max="0" value="0"></div>
+      <span class="speed"><svg class="ic ic-sm"><use href="#i-gauge"/></svg><input type="range" id="speed" min="1" max="12" value="4" step="1"></span>
+    </section>
+
+    <section id="panels" class="panels">
+      <div class="empty">
+        <svg class="ic"><use href="#i-waypoints"/></svg>
+        <p>Configure a scenario and press <b>Run Simulation</b> to begin.</p>
+      </div>
+    </section>
+
+    <section class="card" id="chartwrap" style="display:none">
+      <div class="chart-head"><svg class="ic"><use href="#i-trend"/></svg><h3>Average latency over time</h3></div>
+      <svg class="chart" id="latchart" viewBox="0 0 1000 240" preserveAspectRatio="none"></svg>
+    </section>
+  </main>
+</div>
+</section>
+
+<!-- ===================== RESULTS ===================== -->
+<section class="view" data-view="results" hidden>
+  <div class="page">
+    <div class="hero">
+      <h2>Results</h2>
+      <p id="results-sub">Mean ± 95% confidence interval over independent seeds.</p>
+    </div>
+    <div id="results-body">
+      <div class="info"><p>Loading statistical results…</p></div>
+    </div>
+
+    <div class="hero" style="margin-top:8px"><h2>Near-optimality</h2>
+      <p id="optimal-sub">Maximum link utilisation vs the LP optimum (lower bound). Closer to the dashed optimal line is better.</p></div>
+    <div id="optimal-body"></div>
+
+    <div class="hero" style="margin-top:8px"><h2>Failure resilience</h2>
+      <p id="failure-sub">Average latency through a mid-run link failure.</p></div>
+    <div id="failure-body"></div>
+  </div>
+</section>
+
+<!-- ===================== METHOD ===================== -->
+<section class="view" data-view="method" hidden>
+  <div class="page">
+    <div class="hero"><h2>How GPAR works</h2>
+      <p>Each routing decision picks the path that minimises total link potential.
+        Potentials update from live and predicted load; gradient descent tunes how
+        much each signal counts.</p></div>
+
+    <div class="info">
+      <h3><svg class="ic"><use href="#i-share"/></svg> Pipeline</h3>
+      <div class="pipeline">
+        <div class="stage"><svg class="ic"><use href="#i-activity"/></svg><b>Utilisation</b><span>measure live link load</span></div>
+        <div class="arrow"><svg class="ic ic-sm"><use href="#i-skip-fwd"/></svg></div>
+        <div class="stage"><svg class="ic"><use href="#i-trend"/></svg><b>Prediction</b><span>forecast near-future load</span></div>
+        <div class="arrow"><svg class="ic ic-sm"><use href="#i-skip-fwd"/></svg></div>
+        <div class="stage"><svg class="ic"><use href="#i-gauge"/></svg><b>Potential φ</b><span>blend signals per link</span></div>
+        <div class="arrow"><svg class="ic ic-sm"><use href="#i-skip-fwd"/></svg></div>
+        <div class="stage"><svg class="ic"><use href="#i-route"/></svg><b>Routing</b><span>min-potential path</span></div>
+        <div class="arrow"><svg class="ic ic-sm"><use href="#i-skip-fwd"/></svg></div>
+        <div class="stage"><svg class="ic"><use href="#i-compare"/></svg><b>Gradient learning</b><span>tune weights online</span></div>
+      </div>
+    </div>
+
+    <div class="info">
+      <h3><svg class="ic"><use href="#i-gauge"/></svg> Link potential</h3>
+      <div class="formula">φ = <span class="term">α</span>·U + <span class="term">β</span>·Û + <span class="term">γ</span>·C + <span class="term">δ</span>·B</div>
+      <ul style="margin-top:16px">
+        <li><b>U</b> — current utilisation &nbsp;·&nbsp; <b>Û</b> — predicted utilisation (SMA / exponential smoothing / linear regression)</li>
+        <li><b>C</b> — structural centrality &nbsp;·&nbsp; <b>B</b> — burst-trend signal</li>
+        <li><b>α, β, γ, δ</b> — weights tuned online by gradient descent on a latency + congestion + load-imbalance loss</li>
+      </ul>
+    </div>
+
+    <div class="two-col">
+      <div class="info">
+        <h3><svg class="ic"><use href="#i-compare"/></svg> Component importance (ablation)</h3>
+        <p>Mean latency contribution when a component is removed, across topologies:</p>
+        <div id="ablation-bars" style="margin-top:14px"></div>
+      </div>
+      <div class="info">
+        <h3><svg class="ic"><use href="#i-share"/></svg> Capabilities</h3>
+        <div class="chips">
+          <span class="chip2">Grid</span><span class="chip2">Scale-free</span><span class="chip2">Random</span>
+          <span class="chip2">Dijkstra</span><span class="chip2">Bellman-Ford</span><span class="chip2">ECMP</span>
+          <span class="chip2">SMA predictor</span><span class="chip2">Exp. smoothing</span><span class="chip2">Linear regression</span>
+          <span class="chip2">Burst detection</span><span class="chip2">Centrality</span><span class="chip2">Gradient learning</span>
+        </div>
+        <p style="margin-top:14px">Evaluated with seeded multi-run statistics (95% CIs),
+          topology-aware ablation, and a scalability sweep up to 64 nodes.</p>
+      </div>
+    </div>
+  </div>
+</section>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="spinner"></div>
+  <span id="overlaytext">Running simulation…</span>
+</div>
+
+<script>
+const SVGNS="http://www.w3.org/2000/svg";
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const VARMAP={"Dijkstra":"--c-dijkstra","Bellman-Ford":"--c-bellman","ECMP":"--c-ecmp","GPAR":"--c-gpar"};
+const algoColor=a=>css(VARMAP[a])||"#888";
+const rerouteColor=()=>css("--hl");
+const isDark=()=>document.documentElement.getAttribute("data-theme")==="dark";
+/* Earthy congestion heat per theme: idle (neutral) -> Crail orange -> deep. */
+const HEAT={
+  light:[[0,[207,203,191]],[0.45,[212,154,90]],[0.75,[193,95,60]],[1,[154,61,34]]],
+  dark:[[0,[70,70,79]],[0.5,[176,122,74]],[0.78,[193,95,60]],[1,[224,85,46]]]
+};
+const HIGHLIGHT_WINDOW=3;
+let SIM=null, frame=0, playing=false, timer=null, panels={}, STATS=null, OPT=null, FAIL=null;
+
+/* ---------- earthy utilisation colour: sage → ochre → clay ---------- */
+function lerp(a,b,t){return a+(b-a)*t;}
+function utilColor(u){
+  u=Math.max(0,Math.min(1,u));
+  const stops=isDark()?HEAT.dark:HEAT.light;
+  for(let i=0;i<stops.length-1;i++){
+    const [p0,c0]=stops[i],[p1,c1]=stops[i+1];
+    if(u<=p1){const t=(u-p0)/(p1-p0);
+      return `rgb(${Math.round(lerp(c0[0],c1[0],t))},${Math.round(lerp(c0[1],c1[1],t))},${Math.round(lerp(c0[2],c1[2],t))})`;}
+  }
+  return "rgb(140,52,38)";
+}
+
+const $=id=>document.getElementById(id);
+
+/* ---------- range labels ---------- */
+function bindRange(id,valId,fmt=(v)=>v){const r=$(id),o=$(valId);
+  r.addEventListener("input",()=>o.textContent=fmt(r.value));}
+bindRange("size","sizeVal");
+bindRange("num_flows","flowsVal");
+bindRange("rate","rateVal",v=>v+" Mbps");
+bindRange("duration","durVal",v=>v+" s");
+
+$("topology").addEventListener("change",()=>{
+  const t=$("topology").value, s=$("size");
+  // Real backbones are fixed-size: hide the size control for them.
+  $("sizeField").style.display=(t==="abilene"||t==="geant")?"none":"flex";
+  if(t==="grid"){s.min=3;s.max=8;if(s.value>8)s.value=8;$("sizeText").textContent="Grid side (N×N)";}
+  else if(t==="scale_free"||t==="random"){s.min=10;s.max=36;if(s.value<10)s.value=16;$("sizeText").textContent="Number of nodes";}
+  $("sizeVal").textContent=s.value;
+});
+
+/* ---------- algorithm toggles ---------- */
+document.querySelectorAll(".algo").forEach(el=>{
+  el.addEventListener("click",()=>el.classList.toggle("on"));
+});
+function selectedAlgos(){return [...document.querySelectorAll(".algo.on")].map(e=>e.dataset.algo);}
+
+/* ---------- run ---------- */
+$("run").addEventListener("click",async()=>{
+  const algos=selectedAlgos();
+  if(algos.length===0){alert("Select at least one algorithm.");return;}
+  const body={topology:$("topology").value,size:+$("size").value,
+    num_flows:+$("num_flows").value,rate:+$("rate").value,
+    duration:+$("duration").value,algorithms:algos};
+  if(location.protocol==="file:"){
+    alert("This page was opened directly as a file, so it can't reach the "
+      +"simulation server.\n\nStart the server in a terminal:\n"
+      +"    python run_dashboard.py\n\nthen open the printed address "
+      +"http://127.0.0.1:8000 in your browser.");
+    return;
+  }
+  $("overlay").classList.add("show"); pause();
+  try{
+    const r=await fetch("/api/simulate",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    if(!r.ok){throw new Error("server responded "+r.status);}
+    const data=await r.json();
+    if(data.error){alert("Error: "+data.error);return;}
+    SIM=data; precompute(); buildPanels(); buildChart();
+    $("scrub").max=firstResult().frames.length-1; frame=0; $("scrub").value=0;
+    const tt=$("topotag"); tt.innerHTML='<svg class="ic ic-sm"><use href="#i-share"/></svg> '+topoTagText(); tt.style.display="inline-flex";
+    $("chartwrap").style.display="block";
+    renderFrame(0);
+  }catch(e){
+    alert("Couldn't reach the simulation server.\n\n"
+      +"1. Make sure it is running in a terminal:\n       python run_dashboard.py\n"
+      +"2. Open the page at the printed address http://127.0.0.1:8000\n"
+      +"   (not the index.html file directly, and not the IDE preview panel).\n\n"
+      +"Details: "+(e&&e.message?e.message:e));
+  }
+  finally{$("overlay").classList.remove("show");}
+});
+
+function topoTagText(){
+  const p=SIM.params, names={grid:"grid",scale_free:"scale-free",random:"random"};
+  return p.topology==="grid"?`grid ${p.size}×${p.size}`:`${names[p.topology]} · ${SIM.nodes.length} nodes`;
+}
+function firstResult(){return SIM.results[Object.keys(SIM.results)[0]];}
+
+function precompute(){
+  for(const algo in SIM.results){
+    const R=SIM.results[algo];
+    R.eventsByT={}; R.proPrefix=[];
+    R.events.forEach(ev=>{(R.eventsByT[ev.t]=R.eventsByT[ev.t]||[]).push(ev);});
+    let pro=0; const T=R.frames.length;
+    for(let t=0;t<T;t++){(R.eventsByT[t]||[]).forEach(ev=>{if(ev.reason==="proactive")pro++;});R.proPrefix[t]=pro;}
+  }
+  SIM._edgeIndex={};
+  SIM.edges.forEach((e,i)=>{SIM._edgeIndex[e.u+"|"+e.v]=i;SIM._edgeIndex[e.v+"|"+e.u]=i;});
+  SIM._nodePos={}; SIM.nodes.forEach(n=>SIM._nodePos[n.id]={x:n.x,y:n.y});
+}
+
+/* ---------- network panels ---------- */
+const PAD=9, VB=100;
+const sx=x=>PAD+x*(VB-2*PAD), sy=y=>PAD+y*(VB-2*PAD);
+
+function buildPanels(){
+  const cont=$("panels"); cont.innerHTML=""; panels={};
+  for(const algo in SIM.results){
+    const div=document.createElement("div"); div.className="card";
+    const col=algoColor(algo);
+    div.innerHTML=`
+      <div class="panel-head">
+        <span class="dot" style="background:${col}"></span>
+        <h3>${algo}</h3>
+        <span class="flag" data-flag><svg class="ic ic-sm"><use href="#i-route"/></svg> Proactive reroute</span>
+      </div>
+      <div class="badges">
+        <span class="badge"><svg class="ic ic-sm"><use href="#i-timer"/></svg> latency <b data-lat>–</b> ms</span>
+        <span class="badge"><svg class="ic ic-sm"><use href="#i-activity"/></svg> congested <b data-cong>–</b></span>
+        ${algo==="GPAR"?'<span class="badge"><svg class="ic ic-sm"><use href="#i-route"/></svg> reroutes <b data-rr>0</b></span>':''}
+      </div>
+      <svg class="net" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="legend"><span>idle</span><span class="bar"></span><span>congested</span></div>
+      ${algo==="GPAR"?'<div class="ticker" data-ticker></div>':''}`;
+    cont.appendChild(div);
+    const svg=div.querySelector("svg.net");
+    const edgeEls=SIM.edges.map(e=>{
+      const ln=document.createElementNS(SVGNS,"line");
+      const a=SIM._nodePos[e.u],b=SIM._nodePos[e.v];
+      ln.setAttribute("x1",sx(a.x));ln.setAttribute("y1",sy(a.y));
+      ln.setAttribute("x2",sx(b.x));ln.setAttribute("y2",sy(b.y));
+      ln.setAttribute("class","edge");ln.setAttribute("stroke",css("--border"));ln.setAttribute("stroke-width",.6);
+      svg.appendChild(ln);return ln;});
+    SIM.nodes.forEach(n=>{
+      const c=document.createElementNS(SVGNS,"circle");
+      c.setAttribute("cx",sx(n.x));c.setAttribute("cy",sy(n.y));
+      c.setAttribute("r",n.hotspot?2.7:1.9);
+      c.setAttribute("fill",n.hotspot?css("--accent"):css("--ink"));
+      svg.appendChild(c);
+      if(SIM.nodes.length<=36){
+        const t=document.createElementNS(SVGNS,"text");
+        t.setAttribute("x",sx(n.x));t.setAttribute("y",sy(n.y)-3.4);
+        t.setAttribute("text-anchor","middle");t.setAttribute("font-size","2.5");
+        t.setAttribute("fill",css("--ink-3"));t.setAttribute("font-family",css("--font"));
+        t.textContent=n.label;svg.appendChild(t);}
+    });
+    panels[algo]={div,edgeEls,
+      lat:div.querySelector("[data-lat]"),cong:div.querySelector("[data-cong]"),
+      rr:div.querySelector("[data-rr]"),flag:div.querySelector("[data-flag]"),
+      ticker:div.querySelector("[data-ticker]")};
+  }
+}
+
+/* ---------- render a frame ---------- */
+function renderFrame(i){
+  if(!SIM)return;
+  frame=i; $("scrub").value=i; $("timelabel").textContent=i+" s";
+  for(const algo in SIM.results){
+    const R=SIM.results[algo],P=panels[algo],fr=R.frames[i];
+    fr.util.forEach((u,idx)=>{const ln=P.edgeEls[idx];
+      ln.setAttribute("stroke",utilColor(u));ln.setAttribute("stroke-width",(0.7+2.6*u).toFixed(2));});
+    if(algo==="GPAR"){
+      const active=[];
+      for(let t=Math.max(0,i-HIGHLIGHT_WINDOW+1);t<=i;t++)
+        (R.eventsByT[t]||[]).forEach(ev=>{if(ev.reason==="proactive")active.push(ev);});
+      active.slice(0,4).forEach(ev=>{
+        for(let k=0;k<ev.path.length-1;k++){
+          const idx=SIM._edgeIndex[ev.path[k]+"|"+ev.path[k+1]];
+          if(idx!==undefined){const ln=P.edgeEls[idx];
+            ln.setAttribute("stroke",rerouteColor());ln.setAttribute("stroke-width","3.0");}}
+      });
+      const proNow=(R.eventsByT[i]||[]).some(ev=>ev.reason==="proactive");
+      P.rr.textContent=R.proPrefix[i];
+      P.flag.classList.toggle("show",proNow);
+      const lines=R.events.filter(ev=>ev.t<=i).slice(-6).reverse();
+      P.ticker.innerHTML=lines.map(ev=>{
+        const icon=ev.reason==="proactive"?"#i-route":"#i-dot";
+        return `<div class="ev ${ev.reason==='proactive'?'pro':'norm'}"><svg class="ic"><use href="${icon}"/></svg>t=${ev.t}s &nbsp;${ev.flow}: ${ev.src} → ${ev.dst}</div>`;
+      }).join("")||'<div class="ev norm"><svg class="ic"><use href="#i-dot"/></svg>No events yet</div>';
+    }
+    P.lat.textContent=fr.lat.toFixed(1);
+    P.cong.textContent=(fr.cong*100).toFixed(1)+"%";
+  }
+  drawCursor(i);
+}
+
+/* ---------- latency chart ---------- */
+let CHART={maxLat:1,T:1,px:x=>x};
+function buildChart(){
+  const svg=$("latchart"); svg.innerHTML="";
+  let maxLat=1,T=0;
+  for(const algo in SIM.results){const R=SIM.results[algo];T=R.frames.length;
+    R.frames.forEach(f=>{if(f.lat>maxLat)maxLat=f.lat;});}
+  CHART={maxLat:maxLat*1.1,T};
+  const W=1000,H=240,pl=48,pb=30,pt=14,pr=14;
+  const px=t=>pl+(t/Math.max(1,T-1))*(W-pl-pr);
+  const py=v=>H-pb-(v/CHART.maxLat)*(H-pt-pb);
+  const line=(x1,y1,x2,y2,c,dash)=>{const l=document.createElementNS(SVGNS,"line");
+    l.setAttribute("x1",x1);l.setAttribute("y1",y1);l.setAttribute("x2",x2);l.setAttribute("y2",y2);
+    l.setAttribute("stroke",c);l.setAttribute("stroke-width",1);if(dash)l.setAttribute("stroke-dasharray",dash);
+    return l;};
+  const text=(x,y,t,anchor,col,size)=>{const e=document.createElementNS(SVGNS,"text");
+    e.setAttribute("x",x);e.setAttribute("y",y);e.setAttribute("text-anchor",anchor);
+    e.setAttribute("font-size",size||11);e.setAttribute("fill",col);e.setAttribute("font-family",css("--font"));
+    e.textContent=t;return e;};
+  for(let g=0;g<=4;g++){const v=CHART.maxLat*g/4,y=py(v);
+    svg.appendChild(line(pl,y,W-pr,y,css("--border")));
+    svg.appendChild(text(pl-8,y+3,v.toFixed(0),"end",css("--ink-3")));}
+  svg.appendChild(line(pl,H-pb,W-pr,H-pb,css("--border-strong")));
+  svg.appendChild(text((W)/2,H-6,"time (s)","middle",css("--ink-3")));
+  let lx=pl+6;
+  for(const algo in SIM.results){
+    const R=SIM.results[algo],col=algoColor(algo);
+    let d="";R.frames.forEach((f,t)=>{d+=(t?"L":"M")+px(t).toFixed(1)+","+py(f.lat).toFixed(1);});
+    const path=document.createElementNS(SVGNS,"path");path.setAttribute("d",d);
+    path.setAttribute("fill","none");path.setAttribute("stroke",col);
+    path.setAttribute("stroke-width",2.2);path.setAttribute("stroke-linejoin","round");svg.appendChild(path);
+    const sw=document.createElementNS(SVGNS,"circle");sw.setAttribute("cx",lx+3);sw.setAttribute("cy",pt+6);
+    sw.setAttribute("r",4);sw.setAttribute("fill",col);svg.appendChild(sw);
+    svg.appendChild(text(lx+12,pt+9,algo,"start",css("--ink-2"),12));
+    lx+=algo.length*7.4+44;
+  }
+  const cur=line(0,pt,0,H-pb,css("--ink-3"),"3,3");cur.setAttribute("id","cursor");cur.setAttribute("opacity",.7);
+  svg.appendChild(cur);
+  CHART.px=px;
+}
+function drawCursor(i){const c=$("cursor");if(c){c.setAttribute("x1",CHART.px(i));c.setAttribute("x2",CHART.px(i));}}
+
+/* ---------- transport ---------- */
+function setPlayIcon(name){$("play").querySelector("use").setAttribute("href",name);}
+function play(){if(!SIM||playing)return;playing=true;setPlayIcon("#i-pause");
+  const fps=+$("speed").value,n=firstResult().frames.length;
+  timer=setInterval(()=>{const nx=frame+1;if(nx>=n){pause();return;}renderFrame(nx);},1000/fps);}
+function pause(){playing=false;setPlayIcon("#i-play");if(timer){clearInterval(timer);timer=null;}}
+$("play").addEventListener("click",()=>playing?pause():play());
+$("stepf").addEventListener("click",()=>{if(SIM)renderFrame(Math.min(frame+1,firstResult().frames.length-1));});
+$("stepb").addEventListener("click",()=>{if(SIM)renderFrame(Math.max(frame-1,0));});
+$("reset").addEventListener("click",()=>{if(SIM){pause();renderFrame(0);}});
+$("scrub").addEventListener("input",()=>{if(SIM){pause();renderFrame(+$("scrub").value);}});
+$("speed").addEventListener("input",()=>{if(playing){pause();play();}});
+
+/* ---------- theme ---------- */
+function applyTheme(t){
+  document.documentElement.setAttribute("data-theme",t);
+  $("themetoggle").querySelector("use").setAttribute("href",t==="dark"?"#i-sun":"#i-moon");
+  try{localStorage.setItem("gpar-theme",t);}catch(e){}
+}
+$("themetoggle").addEventListener("click",()=>{
+  applyTheme(isDark()?"light":"dark");
+  if(SIM){buildPanels();buildChart();renderFrame(frame);}  // re-tint the live viz
+  if(STATS){renderCards(STATS);renderResults(STATS);}      // re-tint the results
+  if(OPT){renderOptimal(OPT);} if(FAIL){renderFailure(FAIL);}
+  renderAblation();
+});
+// Sync the toggle icon with the theme set pre-paint in <head>.
+applyTheme(document.documentElement.getAttribute("data-theme")||"light");
+
+/* ---------- tab navigation ---------- */
+document.querySelectorAll(".tab").forEach(t=>{
+  t.addEventListener("click",()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+    t.classList.add("active");
+    const v=t.dataset.view;
+    document.querySelectorAll(".view").forEach(s=>{s.hidden=(s.dataset.view!==v);});
+    $("topotag").style.display=(v==="demo"&&SIM)?"inline-flex":"none";
+    window.scrollTo(0,0);
+  });
+});
+
+/* ---------- statistics (Overview cards + Results tab) ---------- */
+/* Dedicated, theme-aware colours so all four algorithms are distinct (the two
+   GPAR variants share an "orange family": light prediction, deep gradient). */
+const STAT_COLORS={
+  light:{"Dijkstra":"#8A8578","Bellman-Ford":"#A9B49B","GPAR-Prediction":"#E0A07A","GPAR-Gradient":"#C15F3C"},
+  dark:{"Dijkstra":"#7AB8FF","Bellman-Ford":"#BB86FC","GPAR-Prediction":"#E8A06B","GPAR-Gradient":"#C15F3C"}
+};
+const statColor=n=>(isDark()?STAT_COLORS.dark:STAT_COLORS.light)[n]||css("--ink-3");
+const CARD_TITLE={latency:"Avg Latency",p95:"P95 Latency",congestion:"Congestion",
+  fairness:"Fairness",loss:"Packet Loss"};
+const fmtNum=(m,x)=>m.pct?(x*100).toFixed(1):x.toFixed(m.key==="fairness"?2:1);
+
+function renderCards(stats){
+  const base="Dijkstra",hero="GPAR-Gradient";
+  const cards=$("cards"); cards.innerHTML="";
+  stats.metrics.forEach(m=>{
+    if(!m.values[base]||!m.values[hero])return;
+    const b=m.values[base].mean,h=m.values[hero].mean;
+    const pct=b?((h-b)/b*100):0;
+    const improved=m.lower_better?h<b:h>b;
+    const unit=m.pct?"%":(m.unit?(" "+m.unit):"");
+    const div=document.createElement("div");
+    div.className="metric"+(m.key==="latency"?" hero-card":"");
+    div.innerHTML=`<span class="k">${CARD_TITLE[m.key]||m.key}</span>
+      <span class="v">${fmtNum(m,h)}${unit}</span>
+      <span class="d ${improved?'good':''}">${pct>=0?'+':''}${pct.toFixed(1)}% vs Dijkstra</span>
+      <span class="sub">GPAR-Gradient · ±${fmtNum(m,m.values[hero].ci)}${unit} (95% CI)</span>`;
+    cards.appendChild(div);
+  });
+  const hd=stats.headline;
+  $("sig-badge").style.display="inline-flex";
+  $("sig-badge").innerHTML='<svg class="ic ic-sm"><use href="#i-check"/></svg> '+
+    hd.reduction_pct.toFixed(1)+'% lower latency than Dijkstra'+
+    (hd.significant?' · statistically significant (95% CI)':'');
+}
+
+function renderResults(stats){
+  $("results-sub").textContent=`Mean ± 95% confidence interval over ${stats.seeds} `+
+    `independent seeds · ${stats.scenario}.`;
+  const body=$("results-body"); body.innerHTML="";
+  stats.metrics.forEach(m=>{
+    const algos=stats.algorithms, disp=v=>m.pct?v*100:v;
+    let axisMax=0; algos.forEach(a=>{axisMax=Math.max(axisMax,disp(m.values[a].mean+m.values[a].ci));});
+    axisMax=(axisMax*1.05)||1;
+    const unit=m.pct?"%":(m.unit?(" "+m.unit):"");
+    let rows="";
+    algos.forEach(a=>{
+      const mean=disp(m.values[a].mean),ci=disp(m.values[a].ci);
+      const w=Math.max(1.5,mean/axisMax*100);
+      const ciL=Math.max(0,(mean-ci)/axisMax*100),ciW=(2*ci)/axisMax*100;
+      const col=statColor(a);
+      rows+=`<div class="barrow">
+        <span class="nm"><span class="sw" style="background:${col}"></span>${a}</span>
+        <div class="track"><div class="fill" style="width:${w}%;background:${col}"></div>
+          <div class="ci" style="left:${ciL}%;width:${ciW}%"></div></div>
+        <span class="mv">${fmtNum(m,m.values[a].mean)}${unit} <small>±${fmtNum(m,m.values[a].ci)}</small></span></div>`;
+    });
+    const block=document.createElement("div"); block.className="metric-block";
+    block.innerHTML=`<div class="mh"><h4>${CARD_TITLE[m.key]||m.key}</h4>
+      <span class="dir">${m.lower_better?"lower is better":"higher is better"}</span></div>${rows}`;
+    body.appendChild(block);
+  });
+}
+
+function renderAblation(){
+  const abl=[["Prediction",4.19],["Centrality",0.10],["Burst detection",0.00]];
+  const max=4.6;
+  $("ablation-bars").innerHTML=abl.map(([n,v])=>{
+    const w=Math.max(1.5,v/max*100);
+    return `<div class="barrow" style="grid-template-columns:120px 1fr 60px">
+      <span class="nm">${n}</span>
+      <div class="track"><div class="fill" style="width:${w}%;background:${css('--accent')}"></div></div>
+      <span class="mv">+${v.toFixed(2)}%</span></div>`;
+  }).join("");
+}
+
+async function loadStats(){
+  if(location.protocol==="file:"){return;}
+  try{
+    const r=await fetch("/api/stats");
+    if(!r.ok)throw new Error("no stats ("+r.status+")");
+    const s=await r.json();
+    if(s.error)throw new Error(s.error);
+    STATS=s; renderCards(s); renderResults(s);
+  }catch(e){
+    $("sig-badge").style.display="none";
+    $("cards").innerHTML='<div class="metric"><span class="k">Statistical results</span>'+
+      '<span class="v" style="font-size:16px">Not generated yet</span>'+
+      '<span class="sub">run: python run_statistical_evaluation.py</span></div>';
+    $("results-body").innerHTML='<div class="info"><p>No statistical summary found. '+
+      'Generate it with <code>python run_statistical_evaluation.py</code>, then reload this page.</p></div>';
+  }
+}
+
+/* ---------- near-optimality (LP bound) ---------- */
+function barColor(name){
+  if(name==="GPAR"||name==="GPAR-Gradient")return css("--accent");
+  if(name==="ECMP")return css("--c-ecmp");
+  return statColor(name);
+}
+function renderOptimal(data){
+  const body=$("optimal-body"); body.innerHTML="";
+  data.scenarios.forEach(sc=>{
+    const algos=Object.keys(sc.algos);
+    const axisMax=(Math.max(sc.optimal, ...algos.map(a=>sc.algos[a].max))*1.12)||1;
+    let rows="";
+    algos.forEach(a=>{
+      const mx=sc.algos[a].max, gap=sc.algos[a].gap, col=barColor(a);
+      const w=Math.max(1.5,mx/axisMax*100), optL=sc.optimal/axisMax*100;
+      rows+=`<div class="barrow">
+        <span class="nm"><span class="sw" style="background:${col}"></span>${a}</span>
+        <div class="track"><div class="fill" style="width:${w}%;background:${col}"></div>
+          <div class="optline" style="left:${optL}%"></div></div>
+        <span class="mv">${mx.toFixed(2)} <small>+${gap.toFixed(0)}%</small></span></div>`;
+    });
+    const block=document.createElement("div"); block.className="metric-block";
+    block.innerHTML=`<div class="mh"><h4>${sc.label} <span style="color:var(--ink-3);font-weight:500">· ${sc.nodes} nodes</span></h4>
+      <span class="dir">optimal = ${sc.optimal.toFixed(2)} (dashed) · lower is better</span></div>${rows}`;
+    body.appendChild(block);
+  });
+}
+
+/* ---------- failure resilience line chart ---------- */
+function renderFailure(data){
+  const body=$("failure-body"); body.innerHTML="";
+  $("failure-sub").textContent=`Average latency through a link failure (${data.failed_edge} cut at `+
+    `t=${data.t_fail}s) · ${data.scenario}.`;
+  const names=Object.keys(data.series);
+  const T=data.duration;
+  let maxv=0; names.forEach(n=>data.series[n].forEach(v=>{if(v>maxv)maxv=v;}));
+  maxv=(maxv*1.1)||1;
+  const W=1000,H=260,pl=48,pb=30,pt=14,pr=14;
+  const px=t=>pl+(t/Math.max(1,T-1))*(W-pl-pr);
+  const py=v=>H-pb-(v/maxv)*(H-pt-pb);
+  const NS="http://www.w3.org/2000/svg";
+  const el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
+  const svg=el("svg",{class:"chart",viewBox:`0 0 ${W} ${H}`,preserveAspectRatio:"none"});
+  for(let g=0;g<=4;g++){const v=maxv*g/4,y=py(v);
+    svg.appendChild(el("line",{x1:pl,y1:y,x2:W-pr,y2:y,stroke:css("--border"),"stroke-width":1}));
+    const tx=el("text",{x:pl-8,y:y+3,"text-anchor":"end","font-size":11,fill:css("--ink-3"),"font-family":css("--font")});tx.textContent=v.toFixed(0);svg.appendChild(tx);}
+  svg.appendChild(el("line",{x1:pl,y1:H-pb,x2:W-pr,y2:H-pb,stroke:css("--border-strong"),"stroke-width":1}));
+  // failure marker
+  const fx=px(data.t_fail);
+  svg.appendChild(el("line",{x1:fx,y1:pt,x2:fx,y2:H-pb,stroke:css("--ink"),"stroke-width":1.4,"stroke-dasharray":"4,3",opacity:.7}));
+  const ft=el("text",{x:fx+5,y:pt+12,"font-size":11,fill:css("--ink-2"),"font-family":css("--font")});ft.textContent="link failure";svg.appendChild(ft);
+  // lines + legend
+  let lx=pl+6;
+  names.forEach(n=>{
+    const col=barColor(n);
+    let d=""; data.series[n].forEach((v,t)=>{d+=(t?"L":"M")+px(t).toFixed(1)+","+py(v).toFixed(1);});
+    svg.appendChild(el("path",{d,fill:"none",stroke:col,"stroke-width":2.2,"stroke-linejoin":"round"}));
+    svg.appendChild(el("circle",{cx:lx+3,cy:pt+6,r:4,fill:col}));
+    const lg=el("text",{x:lx+12,y:pt+9,"font-size":12,fill:css("--ink-2"),"font-family":css("--font")});lg.textContent=n;svg.appendChild(lg);
+    lx+=n.length*7.4+40;
+  });
+  const card=document.createElement("div"); card.className="metric-block";
+  card.appendChild(svg);
+  const badges=document.createElement("div"); badges.className="badges"; badges.style.marginTop="12px";
+  names.forEach(n=>{
+    const m=data.metrics[n];
+    const b=document.createElement("span"); b.className="badge";
+    b.innerHTML=`<span class="sw" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${barColor(n)}"></span> `+
+      `${n}: pre <b>${m.pre}</b> · peak <b>${m.peak}</b> · settled <b>${m.steady}</b> ms`+
+      (m.stabilise!=null?` · stabilises <b>${m.stabilise}</b> steps`:"");
+    badges.appendChild(b);
+  });
+  card.appendChild(badges);
+  body.appendChild(card);
+}
+
+async function loadJSON(url){const r=await fetch(url); if(!r.ok)throw new Error(r.status); const j=await r.json(); if(j.error)throw new Error(j.error); return j;}
+async function loadExtras(){
+  if(location.protocol==="file:")return;
+  try{ OPT=await loadJSON("/api/optimal"); renderOptimal(OPT); }
+  catch(e){ $("optimal-body").innerHTML='<div class="info"><p>Run <code>python run_optimal_bound.py</code> to generate.</p></div>'; }
+  try{ FAIL=await loadJSON("/api/failure"); renderFailure(FAIL); }
+  catch(e){ $("failure-body").innerHTML='<div class="info"><p>Run <code>python run_failure_experiment.py</code> to generate.</p></div>'; }
+}
+
+renderAblation();
+loadStats();
+loadExtras();
+</script>
+</body>
+</html>
