@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Tooling / analysis caches
+graphify-out/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Results and tool artifacts
+results/
+pytest_out.txt
+.claude/
+
